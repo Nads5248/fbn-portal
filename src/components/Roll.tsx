@@ -17,7 +17,7 @@ export function Reveal({ text, as: Tag = 'h1' }: { text: string; as?: 'h1' | 'h2
   return (
     <Tag className="reveal" aria-label={text}>
       {words.map((w, i) => (
-        <span key={i} aria-hidden className="w" style={{ animationDelay: `${0.08 + i * 0.06}s` }}>{w}{i < words.length - 1 ? '\u00a0' : ''}</span>
+        <span key={i} aria-hidden className="w" style={{ animationDelay: `${0.08 + i * 0.06}s` }}>{w}</span>
       ))}
     </Tag>
   );

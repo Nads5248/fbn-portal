@@ -229,8 +229,9 @@ a:hover .roll>span>span,a:focus-visible .roll>span>span{transform:translateY(-1e
 .tag.dot:before{width:6px;height:6px}
 
 /* Headlines appear word by word, out of a blur */
+.reveal .w:last-child{margin-right:0}
 @keyframes fbWord{to{opacity:1;filter:blur(0);transform:none}}
-.reveal .w{display:inline-block;opacity:0;filter:blur(12px);transform:translateY(12px);animation:fbWord .7s var(--ease-out) forwards}
+.reveal .w{display:inline-block;margin-right:.26em;opacity:0;filter:blur(12px);transform:translateY(12px);animation:fbWord .7s var(--ease-out) forwards}
 
 /* Content rises into place */
 @keyframes fbRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
