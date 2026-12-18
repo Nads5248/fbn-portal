@@ -1,0 +1,16 @@
+import { createServerClient, type CookieOptions } from '@supabase/ssr';
+type CookieList = { name: string; value: string; options: CookieOptions }[];
+import { cookies } from 'next/headers';
+
+/** Supabase client acting as the signed-in user. Row-level security applies. */
+export function supabaseServer() {
+  const store = cookies();
+  return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    cookies: {
+      getAll: () => store.getAll(),
+      setAll: (list: CookieList) => {
+        try { list.forEach(({ name, value, options }) => store.set(name, value, options)); } catch { /* called from a server component; middleware refreshes */ }
+      },
+    },
+  });
+}
