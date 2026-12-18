@@ -1,15 +1,16 @@
 import Link from 'next/link';
+import { Reveal } from './Roll';
 
 export function AuthShell({ tab, children }: { tab: 'in' | 'join'; children: React.ReactNode }) {
   return (
     <div className="auth">
       <div className="auth-art">
         <div className="brand"><div className="mark" />FBN PORTAL</div>
-        <h2>Your content, from request to delivery.</h2>
+        <Reveal as="h2" text="Your content, from request to delivery." />
         <div className="rule mono mute"><span className="rec">framebynadeem — Montréal</span><span>00:00:00:00</span></div>
       </div>
       <div className="auth-form">
-        <h1>{tab === 'in' ? 'Sign in' : 'Join your portal'}</h1>
+        <Reveal text={tab === 'in' ? 'Sign in' : 'Join your portal'} />
         <p className="mute" style={{ margin: 0 }}>
           {tab === 'in' ? 'Studio and clients sign in here.' : 'Use the code the studio sent you, with any email you like.'}
         </p>

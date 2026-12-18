@@ -1,7 +1,7 @@
 :root{
-  --bg:#000; --s1:#0d0d0d; --s2:#161616; --line:#242424; --line2:#333;
-  --text:#efede8; --mute:#8d8a84; --dim:#5c5a56; --red:#e2372f;
-  --sans:"Fira Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+  --bg:#050505; --s1:#0d0d0d; --s2:#161616; --line:#242424; --line2:#333;
+  --text:#f2f0ec; --mute:#8d8a84; --dim:#5c5a56; --red:#e5372b;
+  --sans:Archivo,"Helvetica Neue",Helvetica,sans-serif; --mono:ui-monospace,Menlo,monospace;
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 var(--sans)}
@@ -186,3 +186,60 @@ details[open]>summary{margin-bottom:8px}
 .notice-page .panel{max-width:440px}
 .tabs a{flex:1;text-align:center;text-decoration:none;border-radius:4px;padding:8px;color:var(--mute);font-size:14px}
 .tabs a.on{background:var(--s2);color:var(--text)}
+
+
+/* ================= framebynadeem.ca look & motion ================= */
+:root{--ease-out:cubic-bezier(.22,.9,.25,1);--spring:cubic-bezier(.34,1.56,.64,1)}
+a:hover{color:var(--red)}
+a.btn:hover,a.nav:hover,a.clip:hover,a.stage:hover,.tabs a:hover,a.asset:hover{color:inherit}
+
+/* Type: Archivo black for headings, tight like the site; spaced monospace capitals for labels */
+h1{font-weight:900;letter-spacing:-.05em;font-size:40px;line-height:1.02}
+h2{font-weight:900;letter-spacing:-.03em}
+.auth-art h2{font-weight:900;letter-spacing:-.05em;font-size:52px}
+.figure{font-weight:900;letter-spacing:-.04em}
+.crumb,.mono,.stage .mono,.tick,.seq-head .mono,.meta,th{font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.3em;text-transform:uppercase}
+.meta{letter-spacing:.18em}
+.code{letter-spacing:.12em}
+td.num{font-family:var(--mono);font-size:12px;letter-spacing:.08em}
+.brand{font-weight:500;font-size:12px;letter-spacing:.12em}
+
+/* Nav: tracked capitals, letters roll up on hover (same timing as the site) */
+.nav{font-size:12px;font-weight:500;letter-spacing:.12em;text-transform:uppercase}
+.roll{display:inline-flex}
+.roll>span{position:relative;display:inline-block;height:1em;line-height:1em;overflow:hidden;white-space:pre}
+.roll>span>span{display:block;transition:transform .24s var(--ease-out)}
+.roll>span>span>span{display:block}
+a:hover .roll>span>span,a:focus-visible .roll>span>span{transform:translateY(-1em)}
+
+/* Buttons: pills with a springy press */
+.btn,.bell{border-radius:100px;padding:9px 20px;font-size:12px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;
+  transition:transform .18s var(--spring),box-shadow .22s,background-color .2s,color .2s}
+.btn.small{padding:6px 14px;font-size:11px}
+.btn.ghost{border:0;box-shadow:0 0 0 1px var(--line2)}
+.btn.ghost:hover{box-shadow:0 0 0 1px var(--text)}
+.btn:hover{transform:translateY(-1px) scale(1.02)}
+.btn:active{transform:scale(.97)}
+.btn:disabled{transform:none}
+.tabs{border-radius:100px}.tabs a,.tabs button{border-radius:100px}
+
+/* Recording dot: blinks like the site's */
+@keyframes fbRec{0%,100%{opacity:1}50%{opacity:.25}}
+.tag.dot:before,.auth-art .rec:before,.playhead:before{animation:fbRec 2s infinite}
+.tag.dot:before{width:6px;height:6px}
+
+/* Headlines appear word by word, out of a blur */
+@keyframes fbWord{to{opacity:1;filter:blur(0);transform:none}}
+.reveal .w{display:inline-block;opacity:0;filter:blur(12px);transform:translateY(12px);animation:fbWord .7s var(--ease-out) forwards}
+
+/* Content rises into place */
+@keyframes fbRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.main>section,.main>.panel,.main>.row,.main>.stages,.main>details,.main>.lib,.main>.flash,.auth-form>*{animation:fbRise .6s var(--ease-out) both}
+.main>:nth-child(4){animation-delay:.06s}.main>:nth-child(5){animation-delay:.12s}.main>:nth-child(6){animation-delay:.18s}.main>:nth-child(7){animation-delay:.24s}
+.need,.post,.clip{animation:fbRise .5s var(--ease-out) both}
+.need:nth-child(2),.post:nth-child(2){animation-delay:.05s}.need:nth-child(3),.post:nth-child(3){animation-delay:.1s}.need:nth-child(n+4),.post:nth-child(n+4){animation-delay:.15s}
+
+@media (prefers-reduced-motion:reduce){
+  .reveal .w{opacity:1;filter:none;transform:none;animation:none}
+  *,*:before{animation:none!important;transition:none!important}
+}

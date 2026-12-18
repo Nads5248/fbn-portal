@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { setActiveClient } from '@/app/(portal)/actions';
+import { Roll } from './Roll';
 
 type Item = { href: string; label: string; count?: number };
 
@@ -23,7 +24,7 @@ export function Rail({ items, clients, active }: { items: Item[]; clients: { id:
       )}
       {items.map((i) => (
         <Link key={i.href} href={i.href} className={`nav ${(i.href === '/' ? path === '/' : path.startsWith(i.href)) ? 'on' : ''}`}>
-          {i.label}{i.count ? <i>{i.count}</i> : null}
+          <Roll text={i.label} />{i.count ? <i>{i.count}</i> : null}
         </Link>
       ))}
     </nav>
