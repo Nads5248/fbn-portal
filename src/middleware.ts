@@ -2,7 +2,9 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 type CookieList = { name: string; value: string; options: CookieOptions }[];
 import { NextResponse, type NextRequest } from 'next/server';
 
-const PUBLIC = ['/sign-in', '/join'];
+const AUTH_PAGES = ['/sign-in', '/join'];
+/** Readable by anyone, signed in or not (Meta's reviewers must reach the privacy policy). */
+const OPEN_PAGES = ['/privacy', '/confidentialite'];
 
 export async function middleware(req: NextRequest) {
   let res = NextResponse.next({ request: req });
@@ -17,7 +19,9 @@ export async function middleware(req: NextRequest) {
     },
   });
   const { data: { user } } = await sb.auth.getUser();
-  const isPublic = PUBLIC.some((p) => req.nextUrl.pathname.startsWith(p));
+  const path = req.nextUrl.pathname;
+  if (OPEN_PAGES.some((p) => path.startsWith(p))) return res;
+  const isPublic = AUTH_PAGES.some((p) => path.startsWith(p));
   if (!user && !isPublic) return NextResponse.redirect(new URL('/sign-in', req.url));
   if (user && isPublic) return NextResponse.redirect(new URL('/', req.url));
   return res;

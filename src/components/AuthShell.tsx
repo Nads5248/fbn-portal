@@ -19,6 +19,7 @@ export function AuthShell({ tab, children }: { tab: 'in' | 'join'; children: Rea
           <Link href="/join" className={tab === 'join' ? 'on' : ''} aria-current={tab === 'join' ? 'page' : undefined}>I have an invite code</Link>
         </nav>
         {children}
+        <p className="auth-legal"><Link href="/privacy">Privacy policy</Link> · <Link href="/confidentialite">Confidentialité</Link></p>
       </div>
     </div>
   );

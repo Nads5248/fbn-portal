@@ -244,3 +244,12 @@ a:hover .roll>span>span,a:focus-visible .roll>span>span{transform:translateY(-1e
   .reveal .w{opacity:1;filter:none;transform:none;animation:none}
   *,*:before{animation:none!important;transition:none!important}
 }
+
+/* privacy policy pages */
+.legal{max-width:720px;margin:0 auto;padding:32px 24px 80px}
+.legal-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:56px}
+.legal h2{font-size:20px;margin:32px 0 8px}
+.legal p{margin:0;color:var(--text);max-width:68ch}
+.legal .lede{color:var(--mute);margin-top:16px}
+.auth-legal{margin-top:24px;font-size:12px}
+.auth-legal a{color:var(--mute)}
