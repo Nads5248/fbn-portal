@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 const AUTH_PAGES = ['/sign-in', '/join'];
 /** Readable by anyone, signed in or not (Meta's reviewers must reach the privacy policy). */
-const OPEN_PAGES = ['/privacy', '/confidentialite'];
+const OPEN_PAGES = ['/privacy', '/confidentialite', '/api/health'];
 
 export async function middleware(req: NextRequest) {
   let res = NextResponse.next({ request: req });
