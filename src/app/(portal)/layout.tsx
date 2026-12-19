@@ -21,7 +21,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const active = await getActiveClient();
   const none = Promise.resolve({ count: 0 });
   const [{ data: clients }, { count: unread }, { count: waiting }, { count: toAnswer }, { count: flags }, { count: asks }] = await Promise.all([
-    sb.from('clients').select('id, name').order('name'),
+    sb.from('clients').select('id, name').is('archived_at', null).order('name'),
     sb.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null),
     active ? sb.from('posts').select('id', { count: 'exact', head: true }).eq('client_id', active).in('stage', admin ? ['changes_requested', 'failed'] : ['awaiting_approval']) : none,
     active ? sb.from('questionnaires').select('id', { count: 'exact', head: true }).eq('client_id', active).is('answers', null).neq('from_party', admin ? 'admin' : 'client') : none,

@@ -33,14 +33,43 @@ export async function regenerateCode(form: FormData) {
   redirect(`/clients?code=${id}`);
 }
 
-/** Removes the client contact's access but keeps their posts, messages and files. */
+/** Deletes the client contact's account (name, email, login). The business's posts and files stay; their messages show as "Former contact". */
 export async function resetAccess(form: FormData) {
   const { sb, me } = await requireAdmin();
   const id = str(form, 'id');
   const admin = supabaseAdmin();
-  const { data: people } = await admin.from('profiles').update({ client_id: null }).eq('client_id', id).eq('role', 'client').select('id');
-  for (const p of people ?? []) await admin.auth.admin.updateUserById(p.id, { ban_duration: '876000h' });
+  const { data: people } = await admin.from('profiles').select('id').eq('client_id', id).eq('role', 'client');
+  for (const p of people ?? []) await admin.auth.admin.deleteUser(p.id);
   await issueCode(sb, id, me.id);
   await sb.rpc('log_activity', { p_client: id, p_body: 'Reset portal access' });
   redirect(`/clients?code=${id}`);
+}
+
+/**
+ * A client leaves: delete everything about them except invoices (kept 6 years for tax).
+ * Covers the 30-day deletion promise in the client agreement and the privacy policy.
+ */
+export async function offboardClient(form: FormData) {
+  const { me } = await requireAdmin();
+  const id = str(form, 'id');
+  if (str(form, 'confirm') !== 'DELETE') fail('/clients', 'Type DELETE in capitals to confirm offboarding.');
+  const admin = supabaseAdmin();
+  const { data: client } = await admin.from('clients').select('name').eq('id', id).single();
+  if (!client) fail('/clients', 'That client was not found.');
+
+  // Files in storage live under <client id>/
+  const { data: files } = await admin.storage.from('assets').list(id, { limit: 1000 });
+  const paths = (files ?? []).map((f) => `${id}/${f.name}`);
+  for (let i = 0; i < paths.length; i += 100) await admin.storage.from('assets').remove(paths.slice(i, i + 100));
+
+  for (const table of ['posts', 'messages', 'questionnaires', 'ideas', 'idea_requests', 'account_stats', 'crawler_alerts',
+    'assets', 'social_accounts', 'invites', 'notifications', 'activity_log']) {
+    await admin.from(table).delete().eq('client_id', id);
+  }
+  const { data: people } = await admin.from('profiles').select('id').eq('client_id', id).eq('role', 'client');
+  for (const p of people ?? []) await admin.auth.admin.deleteUser(p.id);
+
+  await admin.from('clients').update({ archived_at: new Date().toISOString(), handle: null, voice: null }).eq('id', id);
+  await admin.from('activity_log').insert({ client_id: null, actor_id: me.id, body: `Offboarded ${client.name}: all data deleted except invoices` });
+  redirect('/clients?offboarded=' + encodeURIComponent(client.name));
 }

@@ -18,7 +18,7 @@ export const getMe = cache(async () => {
 export const getActiveClient = cache(async (): Promise<string | null> => {
   const { sb, me } = await getMe();
   if (me.role === 'client') return me.client_id;
-  const { data } = await sb.from('clients').select('id').order('name');
+  const { data } = await sb.from('clients').select('id').is('archived_at', null).order('name');
   const ids = (data ?? []).map((c) => c.id as string);
   const picked = cookies().get('fbn_client')?.value;
   return picked && ids.includes(picked) ? picked : ids[0] ?? null;

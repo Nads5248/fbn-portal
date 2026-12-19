@@ -253,3 +253,5 @@ a:hover .roll>span>span,a:focus-visible .roll>span>span{transform:translateY(-1e
 .legal .lede{color:var(--mute);margin-top:16px}
 .auth-legal{margin-top:24px;font-size:12px}
 .auth-legal a{color:var(--mute)}
+.rail-legal{margin-top:auto;padding:16px 10px 0;font-size:11px;color:var(--dim);text-decoration:none}
+@media (max-width:820px){.rail-legal{display:none}}

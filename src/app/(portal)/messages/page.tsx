@@ -21,7 +21,7 @@ export default async function Messages({ searchParams }: { searchParams: { error
         <div className="thread">
           {msgs?.length ? msgs.map((m: any) => (
             <div key={m.id} className={`msg ${m.author?.role === mySide ? 'me' : ''}`}>
-              <div className="who2">{m.author?.name}{m.author?.role === 'admin' ? ' (studio)' : ''} · <span className="mono">{stamp(m.created_at)}</span></div>
+              <div className="who2">{m.author?.name ?? 'Former contact'}{m.author?.role === 'admin' ? ' (studio)' : ''} · <span className="mono">{stamp(m.created_at)}</span></div>
               <div className="body">{m.body}</div>
             </div>
           )) : <p className="empty">No messages yet.</p>}

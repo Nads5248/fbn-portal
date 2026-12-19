@@ -12,7 +12,7 @@ export default async function Overview() {
 
   if (me.role === 'admin') {
     const [{ data: clients }, { data: posts }, { data: msgs }, { data: alerts }, { data: unpaid }] = await Promise.all([
-      sb.from('clients').select('id, name, plan').order('name'),
+      sb.from('clients').select('id, name, plan').is('archived_at', null).order('name'),
       sb.from('posts').select('id, client_id, scheduled_for, caption, platform, stage'),
       sb.from('messages').select('client_id, created_at, author:profiles(role)').order('created_at', { ascending: false }).limit(500),
       sb.from('crawler_alerts').select('client_id').is('handled_at', null),

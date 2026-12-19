@@ -27,6 +27,7 @@ export function Rail({ items, clients, active }: { items: Item[]; clients: { id:
           <Roll text={i.label} />{i.count ? <i>{i.count}</i> : null}
         </Link>
       ))}
+      <Link href="/privacy" className="rail-legal">Privacy policy · Confidentialité</Link>
     </nav>
   );
 }

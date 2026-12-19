@@ -2,12 +2,12 @@ import { headers } from 'next/headers';
 import { requireAdmin } from '@/lib/session';
 import { Head } from '@/components/Head';
 import { CopyInvite } from '@/components/CopyInvite';
-import { createClient, regenerateCode, resetAccess } from './actions';
+import { createClient, regenerateCode, resetAccess, offboardClient } from './actions';
 
-export default async function Clients({ searchParams }: { searchParams: { created?: string; code?: string; error?: string } }) {
+export default async function Clients({ searchParams }: { searchParams: { created?: string; code?: string; error?: string; offboarded?: string } }) {
   const { sb } = await requireAdmin();
   const [{ data: clients }, { data: invites }, { data: people }] = await Promise.all([
-    sb.from('clients').select('id, name, handle, plan').order('name'),
+    sb.from('clients').select('id, name, handle, plan, archived_at').order('name'),
     sb.from('invites').select('client_id, code').is('used_at', null).is('revoked_at', null),
     sb.from('profiles').select('client_id, name, email').eq('role', 'client').not('client_id', 'is', null),
   ]);
@@ -23,6 +23,7 @@ export default async function Clients({ searchParams }: { searchParams: { create
   return (
     <>
       <Head crumb="FBN / Clients" title="Clients" error={searchParams.error}
+        ok={searchParams.offboarded ? `${searchParams.offboarded} was offboarded. Everything was deleted except invoices.` : undefined}
         lede="Add a client and send them their invite code. They sign up with any email, then connect their own accounts." />
       {flashClient && flashCode && (
         <div className="flash">
@@ -35,6 +36,9 @@ export default async function Clients({ searchParams }: { searchParams: { create
           <table>
             <thead><tr><th>Client</th><th>Plan</th><th>Portal access</th><th /></tr></thead>
             <tbody>{clients.map((c) => {
+              if (c.archived_at) return (
+                <tr key={c.id}><td>{c.name}</td><td>{c.plan}</td><td><span className="tag off">Offboarded {c.archived_at.slice(0, 10)}</span></td><td className="mute" style={{ fontSize: 13 }}>Invoices kept</td></tr>
+              );
               const joined = people?.filter((p) => p.client_id === c.id) ?? [];
               const code = codeOf(c.id);
               return (
@@ -54,11 +58,20 @@ export default async function Clients({ searchParams }: { searchParams: { create
                         <details>
                           <summary>Reset access</summary>
                           <form action={resetAccess} style={{ maxWidth: 260 }}>
-                            <p className="mute" style={{ fontSize: 13 }}>Signs out {joined.map((p) => p.email).join(', ')} for good. Their posts and messages stay. You&apos;ll get a new code to send.</p>
-                            <input type="hidden" name="id" value={c.id} /><button className="btn red small">Remove access</button>
+                            <p className="mute" style={{ fontSize: 13 }}>Deletes the account of {joined.map((p) => p.email).join(', ')}: name, email and login. The business&apos;s posts and files stay; their messages show as &ldquo;Former contact&rdquo;. You&apos;ll get a new code to send.</p>
+                            <input type="hidden" name="id" value={c.id} /><button className="btn red small">Delete account</button>
                           </form>
                         </details>
                       )}
+                      <details>
+                        <summary>Offboard</summary>
+                        <form action={offboardClient} style={{ maxWidth: 280 }} className="form">
+                          <p className="mute" style={{ fontSize: 13, margin: 0 }}>For when {c.name} leaves. Permanently deletes their posts, files, messages, questionnaires, ideas, stats, connected accounts and logins. Invoices are kept for tax. This can&apos;t be undone.</p>
+                          <input type="hidden" name="id" value={c.id} />
+                          <label>Type DELETE to confirm<input type="text" name="confirm" autoComplete="off" required /></label>
+                          <div><button className="btn red small">Offboard and delete</button></div>
+                        </form>
+                      </details>
                     </div>
                   </td>
                 </tr>
