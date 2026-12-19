@@ -50,8 +50,8 @@ export function PrivacyPolicy({ lang }: { lang: Lang }) {
       <h1>{t.title}</h1>
       <p className="mono mute">{t.updated} {UPDATED}</p>
       <p className="lede">{t.intro}</p>
-      {t.sections.map(([h, body]) => (
-        <section key={h}><h2>{h}</h2><p>{body}</p></section>
+      {t.sections.map(([h, body], i) => (
+        <section key={h} id={i === 7 ? (lang === 'en' ? 'delete' : 'suppression') : undefined}><h2>{h}</h2><p>{body}</p></section>
       ))}
     </main>
   );
