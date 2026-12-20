@@ -14,6 +14,9 @@ export async function GET(req: NextRequest) {
   const clientId = req.nextUrl.searchParams.get('c') ?? '';
   const { data: visible } = await sb.from('clients').select('id').eq('id', clientId).maybeSingle();
   if (!visible) return NextResponse.redirect(new URL('/accounts?error=' + encodeURIComponent('That business was not found.'), req.url));
+  const { data: me } = await sb.from('profiles').select('role, client_role').eq('id', user.id).single();
+  if (me?.role !== 'admin' && me?.client_role !== 'owner')
+    return NextResponse.redirect(new URL('/accounts?error=' + encodeURIComponent('Only your super admin or the studio can connect accounts.'), req.url));
   if (!process.env.META_APP_ID) return NextResponse.redirect(new URL('/accounts?error=' + encodeURIComponent('Facebook connection is not set up yet (META_APP_ID is missing).'), req.url));
 
   const state = sign(`${clientId}.${user.id}.${Date.now()}.${randomBytes(8).toString('hex')}`);

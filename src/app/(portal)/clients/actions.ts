@@ -6,10 +6,10 @@ import { newInviteCode } from '@/lib/codes';
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 
-async function issueCode(sb: Awaited<ReturnType<typeof requireAdmin>>['sb'], clientId: string, by: string) {
-  await sb.from('invites').update({ revoked_at: new Date().toISOString() }).eq('client_id', clientId).is('used_at', null).is('revoked_at', null);
-  const { error } = await sb.from('invites').insert({ client_id: clientId, code: newInviteCode(), created_by: by });
-  if (error) fail('/clients', 'Could not create an invite code. Try again.');
+async function issueCode(sb: Awaited<ReturnType<typeof requireAdmin>>['sb'], clientId: string, by: string, role: 'owner' | 'member' = 'owner', invitee: string | null = null) {
+  const { data, error } = await sb.from('invites').insert({ client_id: clientId, code: newInviteCode(), created_by: by, client_role: role, invitee }).select('id').single();
+  if (error || !data) fail('/clients', 'Could not create an invite code. Try again.');
+  return data.id as string;
 }
 
 export async function createClient(form: FormData) {
@@ -20,29 +20,46 @@ export async function createClient(form: FormData) {
     .insert({ name, handle: str(form, 'handle') || null, plan: str(form, 'plan') || null, voice: str(form, 'voice') || null })
     .select('id').single();
   if (error || !c) fail('/clients', 'The client could not be created. ' + (error?.message ?? ''));
-  await issueCode(sb, c.id, me.id);
+  const inv = await issueCode(sb, c.id, me.id, 'owner', str(form, 'contact') || null);
   await sb.rpc('log_activity', { p_client: c.id, p_body: `Created portal for ${name}` });
-  redirect(`/clients?created=${c.id}`);
+  redirect(`/clients?created=${inv}`);
 }
 
-export async function regenerateCode(form: FormData) {
+/** A new invite for one more person at this business. Other codes keep working. */
+export async function inviteUser(form: FormData) {
   const { sb, me } = await requireAdmin();
-  const id = str(form, 'id');
-  await issueCode(sb, id, me.id);
-  await sb.rpc('log_activity', { p_client: id, p_body: 'Issued a new invite code' });
-  redirect(`/clients?code=${id}`);
+  const id = str(form, 'id'), who = str(form, 'invitee');
+  const role = str(form, 'role') === 'owner' ? 'owner' : 'member';
+  const inv = await issueCode(sb, id, me.id, role, who || null);
+  await sb.rpc('log_activity', { p_client: id, p_body: `Created an invite${who ? ' for ' + who : ''} (${role === 'owner' ? 'super admin' : 'team member'})` });
+  redirect(`/clients?code=${inv}`);
 }
 
-/** Deletes the client contact's account (name, email, login). The business's posts and files stay; their messages show as "Former contact". */
-export async function resetAccess(form: FormData) {
-  const { sb, me } = await requireAdmin();
-  const id = str(form, 'id');
+export async function revokeInvite(form: FormData) {
+  const { sb } = await requireAdmin();
+  await sb.from('invites').update({ revoked_at: new Date().toISOString() }).eq('id', str(form, 'id')).is('used_at', null);
+  redirect('/clients');
+}
+
+/** Super admin or team member. */
+export async function setClientRole(form: FormData) {
+  const { sb } = await requireAdmin();
+  const role = str(form, 'role') === 'owner' ? 'owner' : 'member';
+  const { data: p, error } = await sb.from('profiles').update({ client_role: role }).eq('id', str(form, 'id')).eq('role', 'client').select('client_id, name').single();
+  if (error || !p) fail('/clients', 'Could not change their role.');
+  await sb.rpc('log_activity', { p_client: p.client_id, p_body: `${p.name} is now ${role === 'owner' ? 'a super admin' : 'a team member'}` });
+  redirect('/clients');
+}
+
+/** Deletes one person's account (name, email, login). The business's posts and files stay; their messages show as "Former contact". */
+export async function removePerson(form: FormData) {
+  const { sb } = await requireAdmin();
   const admin = supabaseAdmin();
-  const { data: people } = await admin.from('profiles').select('id').eq('client_id', id).eq('role', 'client');
-  for (const p of people ?? []) await admin.auth.admin.deleteUser(p.id);
-  await issueCode(sb, id, me.id);
-  await sb.rpc('log_activity', { p_client: id, p_body: 'Reset portal access' });
-  redirect(`/clients?code=${id}`);
+  const { data: p } = await admin.from('profiles').select('id, client_id, name').eq('id', str(form, 'id')).eq('role', 'client').single();
+  if (!p) fail('/clients', 'That person was already removed.');
+  await admin.auth.admin.deleteUser(p.id);
+  if (p.client_id) await sb.rpc('log_activity', { p_client: p.client_id, p_body: `Removed ${p.name}'s portal access` });
+  redirect('/clients');
 }
 
 /**

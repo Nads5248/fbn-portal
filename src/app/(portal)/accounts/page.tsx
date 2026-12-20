@@ -3,35 +3,38 @@ import { stamp } from '@/lib/time';
 import { Head } from '@/components/Head';
 import { disconnect } from './actions';
 
-const PLATFORMS = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['tiktok', 'TikTok']] as const;
+const NAMES: Record<string, string> = { facebook: 'Facebook', instagram: 'Instagram' };
 
 export default async function Accounts({ searchParams }: { searchParams: { ok?: string; error?: string } }) {
   const { sb, me } = await getMe();
   const cid = await getActiveClient();
   if (!cid) return <Head crumb="FBN / Accounts" title="Connected accounts" lede="Add a client first." />;
   const [{ data: accts }, { data: biz }] = await Promise.all([
-    sb.from('social_accounts').select('id, platform, handle, connected_at').eq('client_id', cid),
+    sb.from('social_accounts').select('id, platform, handle, connected_at').eq('client_id', cid).order('platform').order('connected_at'),
     sb.from('clients').select('name').eq('id', cid).single(),
   ]);
   const metaReady = !!process.env.META_APP_ID;
+  const canManage = me.role === 'admin' || me.client_role === 'owner';
   return (
     <>
       <Head crumb={`FBN / ${biz?.name} / Accounts`} title="Connected accounts" ok={searchParams.ok} error={searchParams.error}
         lede="Connecting lets the studio publish approved posts and read your stats and comments. You can disconnect at any time." />
       <div className="panel" style={{ marginBottom: 20 }}>
-        {PLATFORMS.map(([key, label]) => {
-          const a = accts?.find((x) => x.platform === key);
-          return (
-            <div className="need" key={key}>
-              <div><b style={{ fontWeight: 500 }}>{label}</b>
-                <div className="mono mute">{a ? `${a.handle} · connected ${stamp(a.connected_at)}` : key === 'tiktok' ? 'Coming later. The studio posts TikToks by hand for now.' : 'Not connected'}</div></div>
-              {a ? <form action={disconnect}><input type="hidden" name="id" value={a.id} /><button className="btn ghost small">Disconnect</button></form>
-                : key === 'tiktok' ? null
-                : metaReady ? <a className="btn small" href={`/api/meta/connect?c=${cid}`}>Connect {key === 'instagram' ? 'Instagram' : 'Facebook'}</a>
-                : <span className="tag off">Opening soon</span>}
-            </div>
-          );
-        })}
+        {!accts?.length && <p className="mute" style={{ margin: '0 0 12px' }}>No accounts connected yet.</p>}
+        {accts?.map((a) => (
+          <div className="need" key={a.id}>
+            <div><b style={{ fontWeight: 500 }}>{NAMES[a.platform] ?? a.platform} {a.handle}</b>
+              <div className="mono mute">connected {stamp(a.connected_at)}</div></div>
+            {canManage && <form action={disconnect}><input type="hidden" name="id" value={a.id} /><button className="btn ghost small">Disconnect</button></form>}
+          </div>
+        ))}
+        <div className="need">
+          <span className="mute">{accts?.length ? 'Add more Pages and Instagram accounts. Each post can go to any of them.' : 'Connect Facebook Pages and the Instagram accounts linked to them. You can connect several.'}</span>
+          {!canManage ? <span className="mono mute">Your super admin connects accounts</span>
+            : metaReady ? <a className="btn small" href={`/api/meta/connect?c=${cid}`}>{accts?.length ? 'Connect more' : 'Connect Facebook and Instagram'}</a>
+            : <span className="tag off">Opening soon</span>}
+        </div>
+        <div className="need"><span className="mute">TikTok</span><span className="mono mute">Coming later. The studio posts TikToks by hand for now.</span></div>
       </div>
       {!metaReady && (
         <div className="panel" style={{ marginBottom: 20 }}>
@@ -53,7 +56,7 @@ export default async function Accounts({ searchParams }: { searchParams: { ok?: 
         <h2>Before you connect</h2>
         <ol className="mute" style={{ margin: 0, paddingLeft: 18 }}>
           <li>Instagram has to be a professional account (Business or Creator), linked to {me.role === 'admin' ? 'the client’s' : 'your'} Facebook Page.</li>
-          <li>Facebook and Instagram connect together: you sign in with Facebook once and pick the Page.</li>
+          <li>Facebook and Instagram connect together: you sign in with Facebook once and pick the Pages.</li>
           <li>Whoever connects must be an admin of that Page.</li>
         </ol>
       </div>

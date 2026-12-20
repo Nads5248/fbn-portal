@@ -22,11 +22,16 @@ export async function createPost(form: FormData) {
   if (!clientId) fail('/content', 'Add a client first.');
   if (!caption) fail('/content', 'Write a caption before sending it for approval.');
   const date = str(form, 'date'), time = str(form, 'time');
-  const { error } = await sb.from('posts').insert({
-    client_id: clientId, caption, platform: str(form, 'platform') || 'Instagram', format: str(form, 'format') || 'Post',
+  const picked = form.getAll('accounts').map(String).filter(Boolean);
+  const { data: post, error } = await sb.from('posts').insert({
+    client_id: clientId, caption, platform: picked.length ? 'Instagram' : (str(form, 'platform') || 'By hand'), format: str(form, 'format') || 'Post',
     scheduled_for: date ? fromLocal(date, time).toISOString() : null, stage: 'awaiting_approval', asset_id: str(form, 'asset') || null,
-  });
-  if (error) fail('/content', 'The post could not be saved. ' + error.message);
+    featured_user: str(form, 'featured') || null,
+  }).select('id').single();
+  if (error || !post) fail('/content', 'The post could not be saved. ' + (error?.message ?? ''));
+  const { error: tErr } = await sb.rpc('set_post_targets', { p_post: post.id, p_accounts: picked });
+  if (tErr) fail('/content', 'The post was saved, but its accounts were not: ' + tErr.message);
+  if (!picked.length) await sb.from('posts').update({ platform: str(form, 'platform') || 'By hand' }).eq('id', post.id);
   await sb.rpc('notify_client', { p_client: clientId, p_body: 'A new post is ready for your approval.', p_link: '/content?stage=awaiting_approval' });
   await sb.rpc('log_activity', { p_client: clientId, p_body: `Sent a post for approval${date ? ' (' + date + ')' : ''}` });
   redirect('/content?stage=awaiting_approval');
@@ -66,13 +71,32 @@ export async function markLive(form: FormData) {
   redirect(`/content?stage=${from}`);
 }
 
-/** Put a failed post back in the queue. If its time has passed it goes out on the next publishing run. */
+/** Put a failed post back in the queue. Only the accounts it didn't reach are tried again. */
 export async function retryPost(form: FormData) {
   const { sb } = await requireAdmin();
   const { data: p } = await sb.from('posts').update({ stage: 'scheduled', change_note: null }).eq('id', str(form, 'id')).eq('stage', 'failed').select('client_id').single();
   if (!p) fail('/content?stage=failed', 'That post changed. Refresh and try again.');
+  await sb.from('post_targets').update({ status: 'pending', error: null }).eq('post_id', str(form, 'id')).eq('status', 'failed');
   await sb.rpc('log_activity', { p_client: p.client_id, p_body: 'Retried a post that did not go out' });
   redirect('/content?stage=scheduled');
+}
+
+/** Studio, the client's super admin, or the person filmed: choose which accounts a post goes to. */
+export async function setTargets(form: FormData) {
+  const { sb } = await getMe();
+  const back = `/content?stage=${str(form, 'stage') || 'awaiting_approval'}`;
+  const { error } = await sb.rpc('set_post_targets', { p_post: str(form, 'id'), p_accounts: form.getAll('accounts').map(String) });
+  if (error) fail(back, error.message);
+  redirect(back + '&done=accounts');
+}
+
+/** Studio: who was filmed for this post (they can approve it and pick its accounts). */
+export async function setFeatured(form: FormData) {
+  const { sb } = await requireAdmin();
+  const back = `/content?stage=${str(form, 'stage') || 'awaiting_approval'}`;
+  const { error } = await sb.from('posts').update({ featured_user: str(form, 'featured') || null }).eq('id', str(form, 'id'));
+  if (error) fail(back, 'Could not save who was filmed.');
+  redirect(back);
 }
 
 export async function attachAsset(form: FormData) {

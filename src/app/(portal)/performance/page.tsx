@@ -2,7 +2,7 @@ import { getMe, getActiveClient } from '@/lib/session';
 import { addDays, ymd } from '@/lib/time';
 import { Head } from '@/components/Head';
 
-type Row = { platform: string; captured_on: string; followers: number | null; reach: number | null; engagement_rate: number | null };
+type Row = { account_id: string | null; platform: string; captured_on: string; followers: number | null; reach: number | null; engagement_rate: number | null };
 
 function Chart({ rows, name }: { rows: Row[]; name: string }) {
   const pts = rows.filter((r) => r.followers != null);
@@ -26,23 +26,25 @@ export default async function Performance() {
   const cid = await getActiveClient();
   if (!cid) return <Head crumb="FBN / Performance" title="Performance" lede="Add a client first." />;
   const since = ymd(addDays(new Date(), -90));
-  const [{ data: stats }, { data: biz }, { count: live }] = await Promise.all([
-    sb.from('account_stats').select('platform, captured_on, followers, reach, engagement_rate').eq('client_id', cid).gte('captured_on', since).order('captured_on'),
+  const [{ data: stats }, { data: biz }, { count: live }, { data: accts }] = await Promise.all([
+    sb.from('account_stats').select('account_id, platform, captured_on, followers, reach, engagement_rate').eq('client_id', cid).gte('captured_on', since).order('captured_on'),
     sb.from('clients').select('name').eq('id', cid).single(),
     sb.from('posts').select('id', { count: 'exact', head: true }).eq('client_id', cid).eq('stage', 'live').gte('updated_at', addDays(new Date(), -30).toISOString()),
+    sb.from('social_accounts').select('id, platform, handle').eq('client_id', cid).order('platform').order('connected_at'),
   ]);
-  const platforms = Array.from(new Set((stats ?? []).map((s) => s.platform)));
+  const withData = (accts ?? []).filter((a) => (stats ?? []).some((s) => s.account_id === a.id));
   return (
     <>
       <Head crumb={`FBN / ${biz?.name} / Performance`} title="Performance" lede="Read from your connected accounts every morning. Engagement is the average likes and comments on your last 10 posts, divided by followers." />
-      {!platforms.length && <div className="panel"><p className="mute" style={{ margin: 0 }}>Numbers start the morning after an account is connected. {live ? `${live} posts went live in the last 30 days.` : ''}</p></div>}
-      {platforms.map((p) => {
-        const rows = (stats ?? []).filter((s) => s.platform === p) as Row[];
+      {!withData.length && <div className="panel"><p className="mute" style={{ margin: 0 }}>Numbers start the morning after an account is connected. {live ? `${live} posts went live in the last 30 days.` : ''}</p></div>}
+      {withData.map((a) => {
+        const p = a.platform;
+        const rows = (stats ?? []).filter((s) => s.account_id === a.id) as Row[];
         const last = rows.at(-1)!, first = rows.find((r) => r.followers != null);
-        const name = p === 'instagram' ? 'Instagram' : p === 'facebook' ? 'Facebook' : p;
+        const name = `${p === 'instagram' ? 'Instagram' : p === 'facebook' ? 'Facebook' : p} ${a.handle ?? ''}`.trim();
         const gain = last.followers != null && first?.followers != null ? last.followers - first.followers : null;
         return (
-          <section key={p}>
+          <section key={a.id}>
             <h2>{name}</h2>
             <div className="row r3" style={{ marginBottom: 16 }}>
               <div className="panel"><div className="mute">Followers</div><div className="figure">{last.followers?.toLocaleString() ?? '—'}{gain != null && <small>{gain >= 0 ? '+' : ''}{gain} since {first!.captured_on}</small>}</div></div>

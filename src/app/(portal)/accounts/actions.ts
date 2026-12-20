@@ -7,7 +7,8 @@ import { listPages } from '@/lib/meta';
 import { connectPage } from '@/lib/connect';
 
 export async function disconnect(form: FormData) {
-  const { sb } = await getMe();
+  const { sb, me } = await getMe();
+  if (me.role !== 'admin' && me.client_role !== 'owner') fail('/accounts', 'Only your super admin or the studio can disconnect accounts.');
   const id = String(form.get('id'));
   const { data: a } = await sb.from('social_accounts').select('client_id, platform, handle').eq('id', id).single();
   if (!a) fail('/accounts', 'That account was already disconnected.');
@@ -23,9 +24,11 @@ export async function pickPage(form: FormData) {
   if (!raw) fail('/accounts', 'That connection expired. Start again.');
   const { clientId, userId, token } = JSON.parse(unseal(raw));
   if (userId !== me.id) fail('/accounts', 'Sign in as the same person who started the connection.');
-  const page = (await listPages(token)).find((p) => p.id === String(form.get('page')));
-  if (!page) fail('/accounts/pick', 'Pick one of the Pages listed.');
-  const r = await connectPage(clientId, page, me.id);
+  const ids = form.getAll('page').map(String);
+  const pages = (await listPages(token)).filter((p) => ids.includes(p.id));
+  if (!pages.length) fail('/accounts/pick', 'Tick at least one Page.');
+  let ig = 0;
+  for (const page of pages) if ((await connectPage(clientId, page, me.id)).instagram) ig++;
   cookies().delete('fbn_meta_pick');
-  redirect('/accounts?ok=' + encodeURIComponent(`Connected ${page.name}${r.instagram ? ' on Facebook and Instagram' : ' on Facebook'}.`));
+  redirect('/accounts?ok=' + encodeURIComponent(`Connected ${pages.length} Page${pages.length > 1 ? 's' : ''}${ig ? ` and ${ig} Instagram account${ig > 1 ? 's' : ''}` : ''}.`));
 }

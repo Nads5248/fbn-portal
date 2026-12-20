@@ -40,57 +40,80 @@ async function alert(db: Db, clientId: string, kind: string, body: string, ref: 
 }
 
 /* ================= publishing ================= */
+type Target = { account_id: string; status: string; external_id: string | null; error: string | null };
+
 export async function publishDue() {
   const db = supabaseAdmin();
   // Claim due posts in one statement so overlapping runs can't post twice.
   const { data: due } = await db.from('posts').update({ stage: 'publishing' })
     .eq('stage', 'scheduled').lte('scheduled_for', new Date().toISOString())
-    .select('id, client_id, platform, caption, asset_id, external_id, clients(name)');
+    .select('id, client_id, caption, asset_id, clients(name), post_targets(account_id, status, external_id, error)');
   const results: { id: string; outcome: string }[] = [];
 
   for (const p of (due ?? []) as any[]) {
-    const platform = String(p.platform).toLowerCase();
-    try {
-      if (platform === 'tiktok') throw new MetaError("TikTok publishing isn't connected yet. Post it by hand, then mark it live.");
-      const acct = (await accounts(db, p.client_id)).find((a) => a.platform === platform);
-      if (!acct) throw new MetaError(`${label(platform)} isn't connected for ${p.clients?.name}. They can connect it on the Accounts page.`);
-
-      let mediaUrl: string | null = null, isVideo = false;
-      if (p.asset_id) {
-        const { data: asset } = await db.from('assets').select('storage_path, name').eq('id', p.asset_id).single();
-        if (asset) {
-          const { data: signed } = await db.storage.from('assets').createSignedUrl(asset.storage_path, 2 * 3600);
-          mediaUrl = signed?.signedUrl ?? null;
-          isVideo = /\.(mp4|mov|m4v|webm)$/i.test(asset.name);
-        }
-      }
-      const media = { mediaUrl, isVideo, caption: p.caption };
-
-      let externalId: string;
-      if (platform === 'instagram') {
-        const resume = p.external_id?.startsWith('container:') ? p.external_id.slice(10) : undefined;
-        const r = await publishInstagram(acct.external_id, acct.token, media, resume);
-        if (!r.done) { // video still processing: hand back to the queue, resume next run
-          await db.from('posts').update({ stage: 'scheduled', external_id: 'container:' + r.container }).eq('id', p.id);
-          results.push({ id: p.id, outcome: 'processing' });
-          continue;
-        }
-        externalId = r.id;
-      } else {
-        externalId = await publishFacebook(acct.external_id, acct.token, media);
-      }
-
-      await db.from('posts').update({ stage: 'live', external_id: externalId, change_note: null }).eq('id', p.id);
-      await log(db, p.client_id, `Published a post on ${label(platform)}`);
-      await notifyClient(db, p.client_id, `Your post went live on ${label(platform)}.`, '/content?stage=live');
-      results.push({ id: p.id, outcome: 'live' });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Unknown error';
-      const why = e instanceof MetaError && e.expired ? `${label(platform)} needs to be reconnected for ${p.clients?.name}.` : msg;
+    const biz = p.clients?.name ?? 'a client';
+    const targets = (p.post_targets ?? []) as Target[];
+    if (!targets.length) {
+      const why = 'No accounts were picked for this post. Pick accounts, or post it by hand and mark it live.';
       await db.from('posts').update({ stage: 'failed', change_note: why }).eq('id', p.id);
-      await alert(db, p.client_id, 'post_check', `A ${label(platform)} post didn't go out: ${why}`, `fail:${p.id}:${Date.now()}`);
-      await notifyAdmins(db, p.client_id, `A post for ${p.clients?.name} didn't go out. ${why}`, '/content?stage=failed');
-      results.push({ id: p.id, outcome: 'failed: ' + why });
+      await notifyAdmins(db, p.client_id, `A post for ${biz} didn't go out. ${why}`, '/content?stage=failed');
+      results.push({ id: p.id, outcome: 'failed: no accounts' });
+      continue;
+    }
+
+    let media: { mediaUrl: string | null; isVideo: boolean; caption: string } = { mediaUrl: null, isVideo: false, caption: p.caption };
+    if (p.asset_id) {
+      const { data: asset } = await db.from('assets').select('storage_path, name').eq('id', p.asset_id).single();
+      if (asset) {
+        const { data: signed } = await db.storage.from('assets').createSignedUrl(asset.storage_path, 2 * 3600);
+        media = { ...media, mediaUrl: signed?.signedUrl ?? null, isVideo: /\.(mp4|mov|m4v|webm)$/i.test(asset.name) };
+      }
+    }
+    const accts = await accounts(db, p.client_id);
+    const wentLive: string[] = [], failed: string[] = [];
+    let processing = false;
+
+    for (const t of targets) {
+      if (t.status === 'live') continue;
+      const acct = accts.find((a) => a.id === t.account_id);
+      const name = acct ? `${label(acct.platform)} ${acct.handle ?? ''}`.trim() : 'an account';
+      if (t.status === 'failed') { failed.push(`${name}: ${t.error ?? 'failed earlier'}`); continue; } // "Try again" resets these
+      const set = (v: Record<string, unknown>) => db.from('post_targets').update(v).eq('post_id', p.id).eq('account_id', t.account_id);
+      try {
+        if (!acct) throw new MetaError('That account is no longer connected.');
+        if (acct.platform === 'instagram') {
+          const resume = t.external_id?.startsWith('container:') ? t.external_id.slice(10) : undefined;
+          const r = await publishInstagram(acct.external_id, acct.token, media, resume);
+          if (!r.done) { await set({ status: 'processing', external_id: 'container:' + r.container, error: null }); processing = true; continue; }
+          await set({ status: 'live', external_id: r.id, error: null, published_at: new Date().toISOString() });
+        } else {
+          const id = await publishFacebook(acct.external_id, acct.token, media);
+          await set({ status: 'live', external_id: id, error: null, published_at: new Date().toISOString() });
+        }
+        wentLive.push(name);
+      } catch (e) {
+        const why = e instanceof MetaError && e.expired ? `${label(acct?.platform ?? '')} needs to be reconnected.` : e instanceof Error ? e.message : 'Unknown error';
+        await set({ status: 'failed', error: why });
+        failed.push(`${name}: ${why}`);
+      }
+    }
+
+    if (wentLive.length) {
+      await log(db, p.client_id, `Published a post on ${wentLive.join(', ')}`);
+      await notifyClient(db, p.client_id, `Your post went live on ${wentLive.join(', ')}.`, '/content?stage=live');
+    }
+    if (processing) { // an Instagram video is still processing: back to the queue, the rest is remembered
+      await db.from('posts').update({ stage: 'scheduled' }).eq('id', p.id);
+      results.push({ id: p.id, outcome: 'processing' });
+    } else if (failed.length) {
+      const note = `Didn't go out on ${failed.join('; ')}`;
+      await db.from('posts').update({ stage: 'failed', change_note: note }).eq('id', p.id);
+      await alert(db, p.client_id, 'post_check', note, `fail:${p.id}:${Date.now()}`);
+      await notifyAdmins(db, p.client_id, `A post for ${biz} didn't fully go out. ${note}`, '/content?stage=failed');
+      results.push({ id: p.id, outcome: 'failed: ' + note });
+    } else {
+      await db.from('posts').update({ stage: 'live', change_note: null }).eq('id', p.id);
+      results.push({ id: p.id, outcome: 'live' });
     }
   }
   return results;
@@ -116,14 +139,14 @@ export async function crawlAll() {
       const recent = snap.items.slice(0, 10);
       const avg = recent.length ? recent.reduce((s, i) => s + i.score, 0) / recent.length : 0;
       const engagement = snap.followers ? Math.round((avg / snap.followers) * 10000) / 100 : null;
-      await db.from('account_stats').upsert({ client_id: a.client_id, platform: a.platform, captured_on: today,
-        followers: snap.followers ?? null, reach: snap.reach, engagement_rate: engagement }, { onConflict: 'client_id,platform,captured_on' });
+      await db.from('account_stats').upsert({ client_id: a.client_id, account_id: a.id, platform: a.platform, captured_on: today,
+        followers: snap.followers ?? null, reach: snap.reach, engagement_rate: engagement }, { onConflict: 'account_id,captured_on' });
 
       // 2. Unanswered questions in comments (posts from the last 7 days, comments from the last 3)
       for (const item of snap.items.filter((i) => i.comments > 0 && now - Date.parse(i.at) < 7 * 24 * HOUR)) {
         for (const c of await snap.comments(item.id)) {
           if (c.answered || now - Date.parse(c.at) > 72 * HOUR || !c.text.includes('?')) continue;
-          if (await alert(db, a.client_id, 'comment', `${c.author} asked on ${label(a.platform)}: "${clip(c.text)}"`, `comment:${c.id}`)) flagged++;
+          if (await alert(db, a.client_id, 'comment', `${c.author} asked on ${label(a.platform)} ${a.handle ?? ''}: "${clip(c.text)}"`, `comment:${c.id}`)) flagged++;
         }
       }
 
@@ -148,10 +171,10 @@ export async function crawlAll() {
       }
 
       // 5. Published posts still up
-      const { data: live } = await db.from('posts').select('id, external_id').eq('client_id', a.client_id).eq('platform', label(a.platform))
-        .eq('stage', 'live').gte('updated_at', new Date(now - 48 * HOUR).toISOString()).not('external_id', 'is', null);
-      for (const p of live ?? []) {
-        if (!(await stillLive(p.external_id!, a.token)) && await alert(db, a.client_id, 'post_check', `A post marked live on ${label(a.platform)} can no longer be found. It may have been deleted.`, `gone:${p.id}`)) flagged++;
+      const { data: live } = await db.from('post_targets').select('post_id, external_id').eq('account_id', a.id).eq('status', 'live')
+        .gte('published_at', new Date(now - 48 * HOUR).toISOString()).not('external_id', 'is', null);
+      for (const t of live ?? []) {
+        if (!(await stillLive(t.external_id!, a.token)) && await alert(db, a.client_id, 'post_check', `A post that went live on ${label(a.platform)} ${a.handle ?? ''} can no longer be found. It may have been deleted.`, `gone:${t.post_id}:${a.id}`)) flagged++;
       }
     } catch (e) {
       if (e instanceof MetaError && e.expired) {

@@ -7,7 +7,7 @@ export async function connectPage(clientId: string, page: MetaPage, by: string) 
   const db = supabaseAdmin();
   const save = async (platform: string, externalId: string, handle: string) => {
     const { data, error } = await db.from('social_accounts')
-      .upsert({ client_id: clientId, platform, external_id: externalId, handle, page_id: page.id, connected_by: by, connected_at: new Date().toISOString() }, { onConflict: 'client_id,platform' })
+      .upsert({ client_id: clientId, platform, external_id: externalId, handle, page_id: page.id, connected_by: by, connected_at: new Date().toISOString() }, { onConflict: 'client_id,platform,external_id' })
       .select('id').single();
     if (error || !data) throw new Error('Could not save the connection');
     await db.from('social_tokens').upsert({ account_id: data.id, access_token: seal(page.access_token), expires_at: null });
