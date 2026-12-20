@@ -25,7 +25,7 @@ Stack: Next.js 14 (App Router, server actions) · Supabase (Postgres, Auth, Stor
 
 ### 1. Supabase (about 15 minutes)
 1. Create a project at supabase.com. Pick the Canada (Central) region.
-2. SQL Editor: run `supabase/migrations/0001_init.sql`, then `0002_phase2_3.sql`, then `0003_retention.sql` (deletes crawler flags after 30 days), then `0004_offboarding.sql` (lets people and clients be deleted cleanly).
+2. SQL Editor: run `supabase/migrations/0001_init.sql`, then `0002_phase2_3.sql`, then `0003_retention.sql` (deletes crawler flags after 30 days), then `0004_offboarding.sql` (lets people and clients be deleted cleanly), then `0005_multi_account.sql` (several accounts per client, account picking per post, super admin and person-filmed roles).
 3. Authentication → Sign In / Providers → Email: turn off "Allow new users to sign up". Clients join through invite codes (the server creates their account), so nobody gets in without one.
 4. Authentication → Users → Add user, once for Nadeem and once for Andrew (tick "Auto confirm"). Then in the SQL Editor:
    ```sql
