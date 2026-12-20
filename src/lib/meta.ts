@@ -1,5 +1,5 @@
 /** Thin wrapper over the Meta Graph API: Facebook Login, publishing, and what the crawler reads. */
-const VERSION = process.env.META_GRAPH_VERSION || 'v23.0';
+const VERSION = process.env.META_GRAPH_VERSION || 'v25.0';
 const GRAPH = `https://graph.facebook.com/${VERSION}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -21,7 +21,7 @@ export async function graph<T = any>(path: string, params: Record<string, string
 
 /** Everything the portal needs. Each one must be approved in Meta's App Review before real clients can connect. */
 export const SCOPES = [
-  'pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'pages_read_user_content', 'pages_messaging',
+  'pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'pages_read_user_content',
   'instagram_basic', 'instagram_content_publish', 'instagram_manage_comments', 'instagram_manage_insights', 'instagram_manage_messages',
   'business_management',
 ];
@@ -30,7 +30,13 @@ const app = () => ({ client_id: process.env.META_APP_ID!, client_secret: process
 
 export function loginUrl(state: string, redirectUri: string) {
   return `https://www.facebook.com/${VERSION}/dialog/oauth?` +
-    new URLSearchParams({ client_id: app().client_id, redirect_uri: redirectUri, state, scope: SCOPES.join(','), response_type: 'code' });
+    new URLSearchParams({
+      client_id: app().client_id, redirect_uri: redirectUri, state, response_type: 'code',
+      // Facebook Login for Business apps ask for permissions through a saved configuration.
+      ...(process.env.META_LOGIN_CONFIG_ID
+        ? { config_id: process.env.META_LOGIN_CONFIG_ID, override_default_response_type: 'true' }
+        : { scope: SCOPES.join(',') }),
+    });
 }
 
 /** Code → short-lived user token → long-lived user token (~60 days). Page tokens derived from it don't expire. */
